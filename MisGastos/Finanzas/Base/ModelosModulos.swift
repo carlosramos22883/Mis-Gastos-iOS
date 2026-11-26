@@ -138,11 +138,50 @@ nonisolated struct MovimientoTarjeta: Decodable, Identifiable, Hashable {
     let editable: Bool
 }
 
-nonisolated struct LineaPorFacturar: Decodable, Hashable { let movimientoId: Int; let descripcion: String; let fecha: String; let cuotaNumero: Int?; let cuotas: Int?; let monto: String }
+/// cuotaPlan: la cuota contada en el plan del banco (ej. 21 de 36 en una compra registrada a medio plan).
+nonisolated struct LineaPorFacturar: Decodable, Hashable { let movimientoId: Int; let descripcion: String; let fecha: String; let cuotaNumero: Int?; let cuotas: Int?; let monto: String; let cuotaPlan: Int?; let plazo: Int? }
 /// saldoAFavor (≤ 0): el último corte quedó a favor; ya va restado en total.
 nonisolated struct PorFacturar: Decodable { let total: String; let lineas: [LineaPorFacturar]; let saldoAFavor: String? }
 nonisolated struct PeriodoAbierto: Decodable { let desde: String; let corte: String? }
-nonisolated struct EnCuotas: Decodable, Identifiable { var id: Int { movimiento.id }; let movimiento: MovimientoTarjeta; let cuotasCobradas: Int }
+nonisolated struct EnCuotas: Decodable, Identifiable { var id: Int { movimiento.id }; let movimiento: MovimientoTarjeta; let cuotasCobradas: Int; let cuotasPrevias: Int?; let plazo: Int? }
+
+// MARK: - Compras en cuotas
+
+/// estado: pagada | facturada (en un estado de cuenta que aún se debe) | por_facturar
+nonisolated struct CuotaCompra: Decodable, Hashable { let numero: Int; let monto: String; let fechaCorte: String; let fechaLimite: String; let estado: String }
+
+nonisolated struct DeudaDeCompra: Decodable, Hashable { let id: Int; let contactoId: Int; let contacto: String; let pagado: String; let pendiente: String; let vencido: String }
+
+/// Una compra en cuotas: total, pagado (incluye lo pagado antes de registrarla) y lo que se debe a la tarjeta.
+nonisolated struct CompraCuotas: Decodable, Identifiable, Hashable {
+    let id: Int
+    let descripcion: String
+    let fecha: String
+    let tarjeta: TarjetaMini
+    let cuota: String
+    let cuotasRegistradas: Int
+    let cuotasPrevias: Int
+    let plazo: Int
+    let plazoOriginal: Int?
+    let montoRegistrado: String
+    let montoOriginal: String?
+    let total: String
+    let pagadoAntes: String
+    let pagado: String
+    let debo: String
+    let facturadoPendiente: String
+    let porFacturar: String
+    let pagadas: Int
+    let facturadas: Int
+    let proxima: CuotaCompra?
+    let termina: String?
+    let deuda: DeudaDeCompra?
+    let cuotas: [CuotaCompra]?
+}
+
+nonisolated struct TotalesCuotas: Decodable { let total: String; let pagado: String; let debo: String; let porFacturar: String; let proximas: String }
+nonisolated struct ComprasCuotas: Decodable { let totales: TotalesCuotas; let compras: [CompraCuotas] }
+nonisolated struct PlanCompraBody: Encodable { let cuotasPrevias: Int; let plazoOriginal: Int?; let montoOriginal: String? }
 
 nonisolated struct EstadoCuenta: Decodable, Identifiable {
     let id: Int
@@ -247,10 +286,18 @@ nonisolated struct Deuda: Decodable, Identifiable, Hashable {
     let pagado: String
     let pendiente: String
     let estado: String
+    let vencido: String?
+    /// Si está ligada a una compra de tarjeta en cuotas: su id y cada cuota con su vencimiento.
+    let compraEnCuotasId: Int?
+    let cuotas: [CuotaDeuda]?
     let pagos: [DeudaPago]
 }
 
-nonisolated struct DeudaPago: Decodable, Identifiable, Hashable { let id: Int; let userId: Int?; let fecha: String; let monto: String; let destino: String; let comentario: String? }
+/// estado: pagada | adelantada | parcial | vencida | por_vencer
+nonisolated struct CuotaDeuda: Decodable, Hashable { let numero: Int; let plazo: Int; let monto: String; let vence: String; let pagado: String; let estado: String }
+
+/// adelanto: se aplicó a las últimas cuotas (de la última hacia atrás).
+nonisolated struct DeudaPago: Decodable, Identifiable, Hashable { let id: Int; let userId: Int?; let fecha: String; let monto: String; let adelanto: Bool?; let destino: String; let comentario: String? }
 
 nonisolated struct ContactoBody: Encodable {
     let nombre: String
@@ -271,7 +318,8 @@ nonisolated struct DeudaBody: Encodable {
     let userId: Int?
 }
 
-/// destino: efectivo | cuenta:{id} | ninguno · deudaId: a cuál se aplica (nil = de la más antigua a la más reciente)
+/// destino: efectivo | cuenta:{id} | ninguno · deudaId: a cuál se aplica (nil = primero lo vencido, de la más antigua a la más reciente)
+/// sobrante (deudas en cuotas): ultimas = adelantar a las últimas cuotas · proximas = a las siguientes
 nonisolated struct DeudaPagoBody: Encodable {
     let monto: String
     let fecha: String
@@ -279,7 +327,15 @@ nonisolated struct DeudaPagoBody: Encodable {
     let deudaId: Int?
     let comentario: String?
     let userId: Int?
+    var sobrante: String? = nil
+    /// Repartido a mano (nil = automático)
+    var reparto: [RepartoPago]? = nil
+    /// Lo que sobra: regalo (se queda en el ingreso) o a_favor (saldo a favor del contacto)
+    var resto: String? = nil
 }
+
+/// adelanto: en una deuda en cuotas, se aplica desde la última
+nonisolated struct RepartoPago: Encodable { let deudaId: Int; let monto: String; let adelanto: Bool }
 
 // MARK: - Préstamos
 

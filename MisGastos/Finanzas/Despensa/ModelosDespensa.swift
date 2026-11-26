@@ -1,6 +1,6 @@
 import Foundation
 
-// MARK: - Despensa (/api/productos)
+// MARK: - Despensa (/api/articulos y /api/productos)
 
 nonisolated struct Vencimiento: Decodable, Hashable { let texto: String; let aviso: Bool }
 
@@ -37,35 +37,69 @@ nonisolated struct EnlaceEnLinea: Decodable, Hashable {
     let error: String?
 }
 
+/// Precio de una opción en una tienda (sugerida = la que conviene, por gramo o litro y con el margen del artículo).
+nonisolated struct PrecioOpcion: Decodable, Hashable {
+    let productoId: Int
+    let opcion: String
+    let tiendaId: Int
+    let tienda: String
+    let precio: String
+    let porMedida: String?
+    let fecha: String
+    let cuando: String
+    let viejo: Bool
+    let origen: String
+    let sugerida: Bool
+}
+
+/// Una opción de un artículo: marca y presentación, con sus precios y ligas en línea.
 nonisolated struct Producto: Decodable, Identifiable, Hashable {
     let id: Int
-    let nombre: String
+    let articuloId: Int
+    let articulo: String?
+    let orden: Int
+    let nombre: String?
     let marca: String?
     let cantidad: String?
     let unidad: String?
     let presentacion: String?
+    let nombreOpcion: String
     let nombreCompleto: String
     let codigoBarras: String?
+    let notas: String?
+    let fotoUrl: String?
+    let mejorPrecio: PrecioOpcion?
+    let precios: [PrecioProducto]?
+    let historial: [PrecioProducto]?
+    let enLinea: [EnlaceEnLinea]?
+}
+
+/// Lo que se acaba y va a la lista («Cereal»); sus opciones son las marcas y presentaciones aceptadas, la favorita primero.
+nonisolated struct Articulo: Decodable, Identifiable, Hashable {
+    let id: Int
+    let nombre: String
     let categoriaDespensaId: Int
     let categoria: String?
     let importancia: String
     let duracion: String
-    let aceptaOtraMarca: Bool
     let cantidadIdeal: Int?
     let avisarCuando: Int?
+    let margen: Int?
     let notas: String?
     let activo: Bool
     let fotoUrl: String?
     var estado: EstadoDespensa?
-    let precios: [PrecioProducto]?
-    let historial: [PrecioProducto]?
-    let enLinea: [EnlaceEnLinea]?
+    let opciones: [Producto]
+    let sugerida: PrecioOpcion?
+    let precios: [PrecioOpcion]?
     var basico: Bool { importancia == "basico" }
 }
 
 nonisolated struct ResumenDespensa: Decodable { let faltan: Int; let porVencer: Int }
 nonisolated struct MetaDespensa: Decodable { let resumen: ResumenDespensa }
-nonisolated struct ListaProductos: Decodable { let data: [Producto]; let meta: MetaDespensa }
+nonisolated struct ListaArticulos: Decodable { let data: [Articulo]; let meta: MetaDespensa }
+nonisolated struct OrdenBody: Encodable { let productos: [Int] }
+nonisolated struct EliminadoRespuesta: Decodable { let eliminado: Bool }
 
 /// Valores fijos de la despensa (dentro de /api/catalogos): clave => texto.
 nonisolated struct ValoresDespensa: Decodable {
@@ -75,43 +109,54 @@ nonisolated struct ValoresDespensa: Decodable {
     let fuentes: [String: String]
 }
 
-/// Campos del formulario; los vacíos se mandan como null (para poder borrarlos).
-nonisolated struct ProductoBody: Encodable {
+/// Campos de un artículo; los vacíos se mandan como null (para poder borrarlos).
+nonisolated struct ArticuloBody: Encodable {
     var nombre: String
-    var marca: String?
-    var cantidad: String?
-    var unidad: String?
-    var codigoBarras: String?
     var categoriaDespensaId: Int?
     var importancia: String
     var duracion: String
-    var aceptaOtraMarca: Bool
     var cantidadIdeal: Int?
     var avisarCuando: Int?
     var enCasa: Int?
     var venceEl: String?
+    var margen: Int?
     var notas: String?
     var activo: Bool
 
-    enum CodingKeys: String, CodingKey {
-        case nombre, marca, cantidad, unidad, codigoBarras, categoriaDespensaId, importancia, duracion, aceptaOtraMarca, cantidadIdeal, avisarCuando, enCasa, venceEl, notas, activo
-    }
+    enum CodingKeys: String, CodingKey { case nombre, categoriaDespensaId, importancia, duracion, cantidadIdeal, avisarCuando, enCasa, venceEl, margen, notas, activo }
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(nombre, forKey: .nombre); try c.encode(marca, forKey: .marca); try c.encode(cantidad, forKey: .cantidad); try c.encode(unidad, forKey: .unidad)
-        try c.encode(codigoBarras, forKey: .codigoBarras); try c.encode(categoriaDespensaId, forKey: .categoriaDespensaId); try c.encode(importancia, forKey: .importancia)
-        try c.encode(duracion, forKey: .duracion); try c.encode(aceptaOtraMarca, forKey: .aceptaOtraMarca); try c.encode(cantidadIdeal, forKey: .cantidadIdeal)
-        try c.encode(avisarCuando, forKey: .avisarCuando); try c.encode(enCasa, forKey: .enCasa); try c.encode(venceEl, forKey: .venceEl); try c.encode(notas, forKey: .notas)
+        try c.encode(nombre, forKey: .nombre); try c.encode(categoriaDespensaId, forKey: .categoriaDespensaId); try c.encode(importancia, forKey: .importancia)
+        try c.encode(duracion, forKey: .duracion); try c.encode(cantidadIdeal, forKey: .cantidadIdeal); try c.encode(avisarCuando, forKey: .avisarCuando)
+        try c.encode(enCasa, forKey: .enCasa); try c.encode(venceEl, forKey: .venceEl); try c.encode(margen, forKey: .margen); try c.encode(notas, forKey: .notas)
         try c.encode(activo, forKey: .activo)
+    }
+}
+
+/// Campos de una opción; los vacíos se mandan como null (para poder borrarlos).
+nonisolated struct ProductoBody: Encodable {
+    var articuloId: Int?
+    var nombre: String?
+    var marca: String?
+    var cantidad: String?
+    var unidad: String?
+    var codigoBarras: String?
+    var notas: String?
+
+    enum CodingKeys: String, CodingKey { case articuloId, nombre, marca, cantidad, unidad, codigoBarras, notas }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(articuloId, forKey: .articuloId); try c.encode(nombre, forKey: .nombre); try c.encode(marca, forKey: .marca); try c.encode(cantidad, forKey: .cantidad)
+        try c.encode(unidad, forKey: .unidad); try c.encode(codigoBarras, forKey: .codigoBarras); try c.encode(notas, forKey: .notas)
     }
 
     /// Para subir la foto (multipart): los mismos campos como texto.
     var campos: [String: String] {
-        var r: [String: String] = ["nombre": nombre, "importancia": importancia, "duracion": duracion, "acepta_otra_marca": aceptaOtraMarca ? "1" : "0", "activo": activo ? "1" : "0"]
-        r["marca"] = marca; r["cantidad"] = cantidad; r["unidad"] = unidad; r["codigo_barras"] = codigoBarras; r["notas"] = notas; r["vence_el"] = venceEl
-        r["categoria_despensa_id"] = categoriaDespensaId.map(String.init); r["cantidad_ideal"] = cantidadIdeal.map(String.init)
-        r["avisar_cuando"] = avisarCuando.map(String.init); r["en_casa"] = enCasa.map(String.init)
+        var r: [String: String] = [:]
+        r["articulo_id"] = articuloId.map(String.init); r["nombre"] = nombre; r["marca"] = marca; r["cantidad"] = cantidad; r["unidad"] = unidad
+        r["codigo_barras"] = codigoBarras; r["notas"] = notas
         return r
     }
 }
@@ -167,11 +212,18 @@ nonisolated struct ResumenLista: Decodable, Hashable {
     let pagado: String
 }
 
-nonisolated struct Comparacion: Decodable, Hashable { let tiendaId: Int; let tienda: String; let porUnidad: String; let cuando: String; let viejo: Bool; let origen: String }
+nonisolated struct Comparacion: Decodable, Hashable {
+    let productoId: Int?; let opcion: String?; let tiendaId: Int; let tienda: String; let porUnidad: String; let porMedida: String?
+    let cuando: String; let viejo: Bool; let origen: String; let sugerida: Bool?
+}
+nonisolated struct OpcionCorta: Decodable, Hashable, Identifiable { let id: Int; let nombre: String }
 
 nonisolated struct ItemLista: Decodable, Identifiable, Hashable {
     let id: Int
+    let articuloId: Int?
     let productoId: Int?
+    let opcion: String?
+    let opciones: [OpcionCorta]
     let descripcion: String
     let cantidad: Int
     let automatico: Bool
@@ -210,9 +262,9 @@ nonisolated struct ListaCompra: Decodable, Identifiable, Hashable {
 
 nonisolated struct Compras: Decodable { let abierta: ListaCompra?; let historial: [ListaCompra]; let faltan: Int }
 
-nonisolated struct ItemBody: Encodable { var productoId: Int? = nil; var descripcion: String? = nil; var cantidad: Int? = nil }
+nonisolated struct ItemBody: Encodable { var articuloId: Int? = nil; var descripcion: String? = nil; var cantidad: Int? = nil }
 /// PATCH de una cosa: solo los campos que cambian (los nil no se mandan).
-nonisolated struct ItemCambio: Encodable { var cantidad: Int? = nil; var comprado: Bool? = nil; var noHabia: Bool? = nil; var precio: String? = nil }
+nonisolated struct ItemCambio: Encodable { var cantidad: Int? = nil; var comprado: Bool? = nil; var noHabia: Bool? = nil; var precio: String? = nil; var productoId: Int? = nil }
 nonisolated struct TiendaActualBody: Encodable { let tiendaId: Int? }
 
 // «Pagar aquí»
@@ -256,7 +308,7 @@ nonisolated struct EstadoConsulta: Decodable { let hechos: Int; let total: Int; 
 nonisolated struct InicioConsulta: Decodable { let alDia: Bool; let consultaId: Int?; let estado: EstadoConsulta?; let message: String? }
 
 // Ruta de compra
-nonisolated struct ItemRuta: Decodable, Hashable, Identifiable { let id: Int; let descripcion: String; let cantidad: Int; let porUnidad: String?; let subtotal: String?; let cuando: String?; let viejo: Bool? }
+nonisolated struct ItemRuta: Decodable, Hashable, Identifiable { let id: Int; let descripcion: String; let cantidad: Int; let opcion: String?; let porMedida: String?; let porUnidad: String?; let subtotal: String?; let cuando: String?; let viejo: Bool? }
 nonisolated struct Parada: Decodable, Hashable, Identifiable { let tiendaId: Int; let tienda: String; let subtotal: String; let items: [ItemRuta]; var id: Int { tiendaId } }
 nonisolated struct UnaTienda: Decodable, Hashable { let tienda: String; let total: String; let sinCubrir: Int }
 nonisolated struct RutaCompra: Decodable, Hashable, Identifiable {

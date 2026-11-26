@@ -246,7 +246,7 @@ struct TarjetaDetalleView: View {
                 Text("Incluye el saldo a favor del corte anterior (\(Formato.dinero(-num(d.porFacturar.saldoAFavor)))).").font(.caption).foregroundStyle(Semantica.ingreso)
             }
             ForEach(d.porFacturar.lineas.filter { $0.cuotaNumero != nil }, id: \.movimientoId) {
-                FilaValor(etiqueta: "\($0.descripcion) (cuota \($0.cuotaNumero ?? 0)/\($0.cuotas ?? 0))", valor: Formato.dinero($0.monto))
+                FilaValor(etiqueta: "\($0.descripcion) (cuota \($0.cuotaPlan ?? $0.cuotaNumero ?? 0)/\($0.plazo ?? $0.cuotas ?? 0))", valor: Formato.dinero($0.monto))
             }
         }
         Seccion("Movimientos sin facturar") {
@@ -259,10 +259,12 @@ struct TarjetaDetalleView: View {
             }
         }
         if !d.enCuotas.isEmpty {
-            Seccion("Compras en cuotas") {
+            Seccion("Compras en cuotas", accion: { NavigationLink("Ver todas", value: Ruta.comprasCuotas).font(.subheadline) }) {
                 ForEach(d.enCuotas) { e in
                     let m = e.movimiento
-                    FilaValor(etiqueta: "\(m.descripcion) · \(e.cuotasCobradas)/\(m.cuotas ?? 1) cobradas", valor: "\(Formato.dinero(num(m.monto) / Double(m.cuotas ?? 1)))/mes")
+                    NavigationLink(value: Ruta.compraCuotas(m.id)) {
+                        FilaValor(etiqueta: "\(m.descripcion) · \((e.cuotasPrevias ?? 0) + e.cuotasCobradas)/\(e.plazo ?? m.cuotas ?? 1) cobradas", valor: "\(Formato.dinero(num(m.monto) / Double(m.cuotas ?? 1)))/mes")
+                    }.buttonStyle(.plain)
                 }
             }
         }

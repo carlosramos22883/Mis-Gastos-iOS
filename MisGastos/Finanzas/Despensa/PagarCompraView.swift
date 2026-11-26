@@ -183,7 +183,8 @@ struct HojaRuta: View {
                                 HStack {
                                     VStack(alignment: .leading) {
                                         Text("\(i.descripcion) × \(i.cantidad)")
-                                        Text("\(Formato.dinero(i.porUnidad)) c/u · \(i.cuando ?? "")").font(.caption).foregroundStyle(i.viejo == true ? Semantica.aviso : .secondary)
+                                        if let o = i.opcion, o != i.descripcion { Text("Lleva: \(o)").font(.caption.weight(.medium)).foregroundStyle(Color.accentColor) }
+                                        Text("\(Formato.dinero(i.porUnidad)) c/u" + (i.porMedida.map { " · \($0)" } ?? "") + " · \(i.cuando ?? "")").font(.caption).foregroundStyle(i.viejo == true ? Semantica.aviso : .secondary)
                                     }
                                     Spacer()
                                     Text(Formato.dinero(i.subtotal)).fontWeight(.semibold)

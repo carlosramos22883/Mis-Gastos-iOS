@@ -217,12 +217,21 @@ struct ListaCompraView: View {
                     Text(item.precio.map { "Precio c/u \(Formato.dinero($0))" + (item.subtotal.map { " = \(Formato.dinero($0))" } ?? "") } ?? "Sin precio: tocar para escribirlo")
                         + Text(item.tienda.map { " · en \($0)" } ?? "").foregroundColor(.secondary)
                 }.buttonStyle(.borderless).disabled(!editable).font(.callout)
+                // La opción que se lleva (si el artículo acepta varias)
+                if item.opciones.count > 1 {
+                    if editable {
+                        Picker("¿Cuál llevas?", selection: Binding(get: { item.productoId }, set: { id in
+                            if let id, id != item.productoId { Task { await cambiar(item, ItemCambio(productoId: id)) } } })) {
+                            ForEach(item.opciones) { Text($0.nombre).tag(Optional($0.id)) }
+                        }.font(.callout)
+                    } else if let o = item.opcion { Text(o).font(.caption.weight(.medium)) }
+                }
             }
             if !item.comprado && !item.comparacion.isEmpty {
-                ForEach(Array(item.comparacion.enumerated()), id: \.offset) { i, c in
-                    let mejor = i == 0 && item.comparacion.count > 1
+                ForEach(Array(item.comparacion.enumerated()), id: \.offset) { _, c in
+                    let mejor = c.sugerida == true && item.comparacion.count > 1
                     HStack {
-                        Text(c.tienda).lineLimit(1)
+                        Text([item.opciones.count > 1 ? c.opcion : nil, c.tienda, c.porMedida].compactMap { $0 }.joined(separator: " · ")).lineLimit(2)
                         Spacer()
                         Text("\(Formato.dinero(c.porUnidad))  \(c.cuando)").foregroundStyle(c.viejo ? Semantica.aviso : .secondary)
                     }
@@ -298,11 +307,11 @@ struct ListaCompraView: View {
     }
 }
 
-/// Agregar un producto de la despensa o anotar algo que no está en ella.
+/// Agregar algo de la despensa («Cereal») o anotar algo que no está en ella.
 private struct HojaAgregar: View {
     let agregar: (ItemBody) async -> String?
     @Environment(\.dismiss) private var cerrar
-    @State private var productos: [Producto] = []
+    @State private var articulos: [Articulo] = []
     @State private var producto: Int?
     @State private var texto = ""
     @State private var cantidad = ""
@@ -313,7 +322,7 @@ private struct HojaAgregar: View {
             Form {
                 Picker("De tu despensa", selection: $producto) {
                     Text("—").tag(Int?.none)
-                    ForEach(productos) { Text($0.nombreCompleto).tag(Optional($0.id)) }
+                    ForEach(articulos) { Text($0.nombre).tag(Optional($0.id)) }
                 }
                 Section("O anota algo que no está en tu despensa") { TextField("Ej. Piñata para el cumpleaños", text: $texto) }
                 TextField("Cantidad", text: $cantidad).keyboardType(.numberPad)
@@ -324,12 +333,12 @@ private struct HojaAgregar: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { cerrar() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Agregar") {
-                        let body = producto != nil ? ItemBody(productoId: producto, cantidad: Int(cantidad)) : ItemBody(descripcion: texto.trimmingCharacters(in: .whitespaces), cantidad: Int(cantidad))
+                        let body = producto != nil ? ItemBody(articuloId: producto, cantidad: Int(cantidad)) : ItemBody(descripcion: texto.trimmingCharacters(in: .whitespaces), cantidad: Int(cantidad))
                         Task { error = await agregar(body); if error == nil { cerrar() } }
                     }.disabled(producto == nil && texto.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
-            .task { if let r: ListaProductos = try? await API.shared.get("/productos") { productos = r.data.filter(\.activo) } }
+            .task { if let r: ListaArticulos = try? await API.shared.get("/articulos") { articulos = r.data.filter(\.activo) } }
         }
     }
 }

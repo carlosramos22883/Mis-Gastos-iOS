@@ -32,6 +32,8 @@ extension Ruta {
         case "cuentas": self = .cuentas
         case "cuenta": self = .cuenta(id)
         case "tarjeta": self = .tarjeta(id)
+        case "compras-cuotas": self = .comprasCuotas
+        case "compra-cuotas": self = .compraCuotas(id)
         case "contactos": self = .contactos(soloDeben: id == 1)
         case "contacto": self = .contacto(id)
         case "prestamos": self = .prestamos
@@ -47,6 +49,7 @@ extension Ruta {
         case "despensa": self = .despensa
         case "compras": self = .compras
         case "producto": self = .productoDespensa(id)
+        case "articulo": self = .articuloDespensa(id)
         case "lista": self = .listaCompra(id)
         default: return nil
         }

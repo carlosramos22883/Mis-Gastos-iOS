@@ -1,16 +1,18 @@
 import PhotosUI
 import SwiftUI
 
-/// Producto de la despensa: formulario (con foto y código de barras), sus precios por tienda y su liga con las tiendas en línea.
-/// id nil = nuevo (con el código escaneado, si lo hay).
+/// Una opción de un artículo (marca y presentación): formulario (con foto y código de barras), sus precios por tienda y su
+/// liga con las tiendas en línea. id nil = nueva (del artículo indicado, o con el código escaneado y eligiendo el artículo).
 struct ProductoView: View {
     let id: Int?
     let codigoInicial: String?
+    let articuloInicial: Int?
 
     @Environment(\.dismiss) private var cerrar
     private let comunes = Comunes.shared
     @State private var producto: Producto?
     @State private var tiendas: [Tienda] = []
+    @State private var articulos: [Articulo] = []
     @State private var cargando = true
     @State private var error: String?
     @State private var aviso: String?
@@ -25,21 +27,13 @@ struct ProductoView: View {
     @State private var fotoNueva: Data?
 
     // Formulario
+    @State private var articulo: Int?
     @State private var nombre = ""
     @State private var marca = ""
     @State private var cantidad = ""
     @State private var unidad: String?
     @State private var codigo = ""
-    @State private var categoria: Int?
-    @State private var importancia = "basico"
-    @State private var duracion = "duradero"
-    @State private var otraMarca = false
-    @State private var ideal = ""
-    @State private var avisar = ""
-    @State private var enCasa = ""
-    @State private var vence: Date?
     @State private var notas = ""
-    @State private var activo = true
 
     struct Fuente: Identifiable { let clave: String; var id: String { clave } }
 
@@ -56,11 +50,11 @@ struct ProductoView: View {
                 if let p = producto {
                     precios(p)
                     enLinea(p)
-                    Section { Button("Eliminar producto", role: .destructive) { confirmarEliminar = true } }
+                    Section { Button("Quitar esta opción", role: .destructive) { confirmarEliminar = true } }
                 }
             }
         }
-        .navigationTitle(producto?.nombre ?? "Nuevo producto")
+        .navigationTitle(producto?.nombreOpcion ?? "Nueva opción")
         .toolbar {
             if id == nil && producto == nil { ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { cerrar() } } }
             ToolbarItem(placement: .confirmationAction) { Button(guardando ? "Guardando…" : "Guardar") { Task { await guardar() } }.disabled(guardando || cargando) }
@@ -75,8 +69,8 @@ struct ProductoView: View {
         .sheet(item: $buscandoEn) { f in
             if let p = producto { HojaBuscarEnLinea(producto: p, fuente: f.clave, nombre: nombreFuente(f.clave, valores)) { nuevo in producto = nuevo } }
         }
-        .confirmationDialog("¿Eliminar el producto?", isPresented: $confirmarEliminar, titleVisibility: .visible) {
-            Button("Eliminar", role: .destructive) { Task { await eliminar() } }
+        .confirmationDialog("¿Quitar esta opción?", isPresented: $confirmarEliminar, titleVisibility: .visible) {
+            Button("Quitar", role: .destructive) { Task { await eliminar() } }
         } message: { Text("Se borra con su foto y sus precios.") }
         .confirmationDialog("¿Quitar la liga?", isPresented: Binding(get: { quitarLiga != nil }, set: { if !$0 { quitarLiga = nil } }), titleVisibility: .visible) {
             Button("Quitar", role: .destructive) { if let f = quitarLiga { Task { await desenlazar(f) } } }
@@ -96,7 +90,12 @@ struct ProductoView: View {
                 }
                 Text(fotoNueva != nil ? "Foto lista: se sube al guardar." : "Toca para elegir una foto (se recorta cuadrada).").font(.caption).foregroundStyle(.secondary)
             }
-            TextField("Producto (ej. Atún)", text: $nombre)
+            Picker("Es una opción de", selection: $articulo) {
+                Text("—").tag(Int?.none)
+                ForEach(articulos) { Text($0.nombre).tag(Optional($0.id)) }
+            }
+            ErrorCampo(texto: errores["articulo_id"])
+            TextField("Nombre (ej. Zucaritas)", text: $nombre)
             ErrorCampo(texto: errores["nombre"])
             TextField("Marca", text: $marca)
             HStack {
@@ -114,25 +113,9 @@ struct ProductoView: View {
             ErrorCampo(texto: errores["codigo_barras"])
         }
         Section {
-            Picker("Categoría", selection: $categoria) {
-                ForEach(comunes.catalogos?.categoriasDespensa ?? []) { Text($0.nombre).tag(Optional($0.id)) }
-            }
-            Picker("Importancia", selection: $importancia) { ForEach((valores?.importancias ?? [:]).sorted(by: { $0.key < $1.key }), id: \.key) { Text($0.value).tag($0.key) } }
-            Picker("Duración", selection: $duracion) { ForEach((valores?.duraciones ?? [:]).sorted(by: { $0.key < $1.key }), id: \.key) { Text($0.value).tag($0.key) } }
-            Toggle("Otra marca también sirve", isOn: $otraMarca)
-        }
-        Section("Lo que hay en casa") {
-            LabeledContent("Cantidad ideal") { TextField("0", text: $ideal).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
-            ErrorCampo(texto: errores["cantidad_ideal"])
-            LabeledContent("Avisar cuando queden") { TextField("0", text: $avisar).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
-            ErrorCampo(texto: errores["avisar_cuando"])
-            LabeledContent("Hay en casa") { TextField("sin contar", text: $enCasa).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
-            if duracion == "perecedero" {
-                Toggle("Tiene fecha de vencimiento", isOn: Binding(get: { vence != nil }, set: { vence = $0 ? (vence ?? Date()) : nil }))
-                if let v = vence { DatePicker("Vence el", selection: Binding(get: { v }, set: { vence = $0 }), displayedComponents: .date) }
-            }
             TextField("Notas", text: $notas, axis: .vertical)
-            if producto != nil { Toggle("Lo sigo comprando", isOn: $activo) }
+        } footer: {
+            Text("Con la presentación (ej. 3 L o 500 g) se compara el precio por litro o por gramo entre las opciones. Dos tamaños de la misma (Coca-Cola 3 L y 2.5 L) son dos opciones. Sin nombre, se llama como su artículo.")
         }
     }
 
@@ -190,29 +173,26 @@ struct ProductoView: View {
     private func cargar() async {
         await comunes.cargarCatalogos()
         if let t: Envoltura<[Tienda]> = try? await API.shared.get("/tiendas") { tiendas = t.data }
+        if let a: ListaArticulos = try? await API.shared.get("/articulos") { articulos = a.data }
         if let id = producto?.id ?? id {
             do { let r: Envoltura<Producto> = try await API.shared.get("/productos/\(id)"); llenar(r.data); error = nil } catch { self.error = error.localizedDescription }
-        } else if nombre.isEmpty {
+        } else if articulo == nil {
             codigo = codigoInicial ?? ""
-            categoria = comunes.catalogos?.categoriasDespensa?.first?.id
+            articulo = articuloInicial
         }
         cargando = false
     }
 
     private func llenar(_ p: Producto) {
         producto = p
-        nombre = p.nombre; marca = p.marca ?? ""; cantidad = p.cantidad ?? ""; unidad = p.unidad; codigo = p.codigoBarras ?? ""
-        categoria = p.categoriaDespensaId; importancia = p.importancia; duracion = p.duracion; otraMarca = p.aceptaOtraMarca
-        ideal = p.cantidadIdeal.map(String.init) ?? ""; avisar = p.avisarCuando.map(String.init) ?? ""; enCasa = p.estado?.enCasa.map(String.init) ?? ""
-        vence = p.estado?.venceEl.flatMap { Date(iso: $0) }; notas = p.notas ?? ""; activo = p.activo
+        articulo = p.articuloId; nombre = p.nombre ?? ""; marca = p.marca ?? ""; cantidad = p.cantidad ?? ""; unidad = p.unidad; codigo = p.codigoBarras ?? ""
+        notas = p.notas ?? ""
     }
 
     private var cuerpo: ProductoBody {
         func t(_ s: String) -> String? { let x = s.trimmingCharacters(in: .whitespaces); return x.isEmpty ? nil : x }
-        return ProductoBody(nombre: nombre.trimmingCharacters(in: .whitespaces), marca: t(marca), cantidad: t(cantidad.replacingOccurrences(of: ",", with: ".")),
-                            unidad: t(cantidad) == nil ? nil : unidad, codigoBarras: t(codigo.filter(\.isNumber)), categoriaDespensaId: categoria,
-                            importancia: importancia, duracion: duracion, aceptaOtraMarca: otraMarca, cantidadIdeal: Int(ideal), avisarCuando: Int(avisar),
-                            enCasa: Int(enCasa), venceEl: duracion == "perecedero" ? vence.map(Formato.texto) : nil, notas: t(notas), activo: activo)
+        return ProductoBody(articuloId: articulo, nombre: t(nombre), marca: t(marca), cantidad: t(cantidad.replacingOccurrences(of: ",", with: ".")),
+                            unidad: t(cantidad) == nil ? nil : unidad, codigoBarras: t(codigo.filter(\.isNumber)), notas: t(notas))
     }
 
     private func guardar() async {
@@ -227,7 +207,7 @@ struct ProductoView: View {
             }
             let nuevo = producto == nil
             llenar(r.data)
-            if nuevo && id == nil { cerrar() } else { aviso = "Producto actualizado." }
+            if nuevo && id == nil { cerrar() } else { aviso = "Opción actualizada." }
         } catch let f as FallaAPI { errores = f.campos; aviso = f.mensaje } catch { aviso = error.localizedDescription }
     }
 

@@ -149,6 +149,11 @@ nonisolated struct Contacto: Decodable, Identifiable, Hashable {
     let pagado: String?
     let pendiente: String?
     let deudasAbiertas: Int?
+    /// Lo que ya debería haber pagado (en deudas en cuotas, solo las cuotas vencidas).
+    let vencido: String?
+    /// Lo que pagó de más y dejó para lo próximo que deba (se aplica solo).
+    let aFavor: String?
+    let pagosAFavor: [DeudaPago]?
     let deudas: [Deuda]?
 }
 

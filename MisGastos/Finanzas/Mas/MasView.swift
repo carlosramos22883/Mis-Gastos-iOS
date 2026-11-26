@@ -21,7 +21,10 @@ enum Ruta: Hashable {
     case despensa
     case compras
     case productoDespensa(Int)
+    case articuloDespensa(Int)
     case listaCompra(Int)
+    case comprasCuotas
+    case compraCuotas(Int)
 }
 
 extension View {
@@ -47,8 +50,11 @@ extension View {
             case .evento(let id): EventoDetalleView(id: id)
             case .despensa: DespensaView()
             case .compras: ComprasView()
-            case .productoDespensa(let id): ProductoView(id: id, codigoInicial: nil)
+            case .productoDespensa(let id): ProductoView(id: id, codigoInicial: nil, articuloInicial: nil)
+            case .articuloDespensa(let id): ArticuloView(id: id)
             case .listaCompra(let id): ListaCompraView(id: id)
+            case .comprasCuotas: ComprasCuotasView()
+            case .compraCuotas(let id): CompraCuotasView(id: id)
             }
         }
         .destinosDespensa()
@@ -74,6 +80,7 @@ struct MasView: View {
             }
             Section("Finanzas") {
                 NavigationLink(value: Ruta.cuentas) { Label("Cuentas", systemImage: "building.columns") }
+                NavigationLink(value: Ruta.comprasCuotas) { Label("Compras en cuotas", systemImage: "creditcard") }
                 NavigationLink(value: Ruta.contactos(soloDeben: false)) { Label("Contactos y lo que nos deben", systemImage: "person.2") }
                 NavigationLink(value: Ruta.prestamos) { Label("Préstamos", systemImage: "percent") }
                 NavigationLink(value: Ruta.ingresos) { Label("Ingresos", systemImage: "arrow.down.circle") }
