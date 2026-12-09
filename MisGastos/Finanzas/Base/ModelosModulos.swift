@@ -76,7 +76,7 @@ nonisolated struct CuentaBody: Encodable {
 
 // MARK: - Transferencias
 
-/// valor: "efectivo" | "cuenta:{id}" | "tarjeta:{id}" (avance, solo origen)
+/// valor: "efectivo" | "cuenta:{id}" | "tarjeta:{id}" (como origen es un avance; como destino, un abono)
 nonisolated struct OpcionTransferencia: Decodable, Hashable { let valor: String; let nombre: String; let saldo: String }
 nonisolated struct OpcionesTransferencia: Decodable { let origenes: [OpcionTransferencia]; let destinos: [OpcionTransferencia] }
 

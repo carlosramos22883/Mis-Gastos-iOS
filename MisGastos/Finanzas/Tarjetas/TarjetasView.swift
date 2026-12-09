@@ -143,6 +143,7 @@ struct TarjetaDetalleView: View {
     @State private var nuevo = false
     @State private var editando: MovimientoTarjeta?
     @State private var avance = false
+    @State private var abono = false
     @State private var editarTarjeta = false
     @State private var cargo: CargoFijo?
     @State private var nuevoCargo = false
@@ -170,6 +171,7 @@ struct TarjetaDetalleView: View {
                     Menu {
                         if t.activo {
                             Button { nuevo = true } label: { Label("Registrar compra o cargo", systemImage: "plus") }
+                            Button { abono = true } label: { Label("Abonar a la tarjeta", systemImage: "banknote") }
                             if t.permiteAvances { Button { avance = true } label: { Label("Avance de efectivo", systemImage: "arrow.left.arrow.right") } }
                         }
                         Button { editarTarjeta = true } label: { Label("Editar tarjeta", systemImage: "pencil") }
@@ -195,6 +197,10 @@ struct TarjetaDetalleView: View {
         }
         .sheet(isPresented: $avance) {
             FormularioTransferencia(origen: "tarjeta:\(id)", destino: "efectivo") { aviso = "Avance registrado."; Task { await cargar() } }
+        }
+        // Pagarle a la tarjeta sin estado de cuenta pendiente: sube el disponible y baja el próximo corte
+        .sheet(isPresented: $abono) {
+            FormularioTransferencia(destino: "tarjeta:\(id)") { aviso = "Abono registrado."; Task { await cargar() } }
         }
         .sheet(isPresented: $nuevoCargo) {
             FormularioCargoFijo(tarjetaId: id, cargo: nil, proximoCorte: d?.periodoAbierto.corte) { aviso = $0; Task { await cargar() } }
@@ -351,6 +357,7 @@ struct TarjetaDetalleView: View {
     }
 
     private func abrir(_ m: MovimientoTarjeta) {
+        if m.transferenciaId != nil, m.tipo == "credito" { aviso = "Es un abono: se elimina desde la cuenta o el efectivo de donde salió (su transferencia)."; return }
         if m.transferenciaId != nil { aviso = "Es un avance: se elimina desde la cuenta o el efectivo al que fue (su transferencia)."; return }
         if let g = m.gestionadoEn { aviso = "Este movimiento se modifica desde \(g)."; return }
         if !m.editable { aviso = "Ya está en un estado de cuenta: no se modifica."; return }

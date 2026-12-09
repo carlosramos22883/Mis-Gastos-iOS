@@ -273,7 +273,7 @@ struct NavegadorCiclo: View {
     }
 }
 
-/// Mover dinero entre efectivo y cuentas; desde una tarjeta es un avance.
+/// Mover dinero entre efectivo y cuentas; desde una tarjeta es un avance y hacia una tarjeta, un abono.
 struct FormularioTransferencia: View {
     var origen: String? = nil
     var destino: String? = nil
@@ -307,9 +307,13 @@ struct FormularioTransferencia: View {
                         }
                         Picker("Hacia", selection: $hacia) {
                             Text("Elegir…").tag(nil as String?)
-                            ForEach(o.destinos.filter { $0.valor != desde }, id: \.valor) { Text(etiqueta($0)).tag($0.valor as String?) }
+                            ForEach(o.destinos.filter { $0.valor != desde && !(desde?.hasPrefix("tarjeta:") == true && $0.valor.hasPrefix("tarjeta:")) }, id: \.valor) { Text(etiqueta($0)).tag($0.valor as String?) }
                         }
                         ErrorCampo(texto: errores["destino"])
+                        if hacia?.hasPrefix("tarjeta:") == true {
+                            Text("Es un abono: sube el disponible de la tarjeta aunque no tengas estado de cuenta pendiente y se descuenta del próximo corte.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                     Section {
                         CampoMonto(etiqueta: "Monto", valor: $monto, error: errores["monto"])
@@ -333,7 +337,9 @@ struct FormularioTransferencia: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { cerrar() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Transferir") { Task { await guardar() } }.disabled(guardando || opciones == nil) }
             }
-            .onChange(of: desde) { _, nuevo in if hacia == nuevo { hacia = nil } }
+            .onChange(of: desde) { _, nuevo in
+                if hacia == nuevo || (nuevo?.hasPrefix("tarjeta:") == true && hacia?.hasPrefix("tarjeta:") == true) { hacia = nil }
+            }
             .task { await iniciar() }
         }
     }
@@ -347,7 +353,8 @@ struct FormularioTransferencia: View {
         do {
             let r: Envoltura<OpcionesTransferencia> = try await API.shared.get("/transferencias/opciones")
             opciones = r.data
-            desde = origen ?? "efectivo"
+            // Un abono a la tarjeta propone pagar desde la primera cuenta (o el efectivo si no hay)
+            desde = origen ?? r.data.origenes.first { destino?.hasPrefix("tarjeta:") == true && $0.valor.hasPrefix("cuenta:") }?.valor ?? "efectivo"
             hacia = destino ?? r.data.destinos.first { $0.valor != desde }?.valor
         } catch { self.error = error.localizedDescription }
     }
