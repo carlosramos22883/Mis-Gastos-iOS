@@ -19,10 +19,14 @@ nonisolated struct BaseProyeccion: Decodable {
     let cuotasEfectivo: String
     let sobra: String
     let grupos: GruposDeuda
+    var deudas: [DeudaProyeccion]? = nil
 }
 
+nonisolated struct DeudaProyeccion: Decodable { let clave: String; let tipo: String; let nombre: String; let saldo: String; let tasa: String; let hipoteca: Bool }
+
 nonisolated struct GruposDeuda: Decodable { let tarjetas: String; let bancos: String; let personas: String; let hipoteca: String }
-nonisolated struct EscenarioMini: Decodable, Identifiable { let id: Int; let nombre: String }
+/// Escenario guardado: se elige para comparar y se puede editar (sus datos).
+nonisolated struct EscenarioMini: Decodable, Identifiable { let id: Int; let nombre: String; var datos: DatosEscenario? = nil }
 
 nonisolated struct ComparacionEscenario: Decodable {
     /// nil = "Si sigo igual"
@@ -68,6 +72,11 @@ struct ProyeccionesView: View {
     @State private var datos: ProyeccionDeudas?
     @State private var error: String?
     @State private var mesElegido: String?
+    /// El escenario que se edita (id nil = nuevo).
+    @State private var formulario: EscenarioEditando?
+    @State private var aviso: String?
+
+    struct EscenarioEditando: Identifiable { let id = UUID(); let escenario: EscenarioMini? }
 
     var body: some View {
         Group {
@@ -76,6 +85,28 @@ struct ProyeccionesView: View {
             else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
         }
         .navigationTitle("Proyecciones")
+        .toolbar {
+            if datos != nil {
+                ToolbarItem(placement: .primaryAction) { Button { formulario = EscenarioEditando(escenario: nil) } label: { Image(systemName: "plus") }.accessibilityLabel("Nuevo escenario") }
+            }
+        }
+        .sheet(item: $formulario) { f in
+            if let d = datos {
+                FormularioEscenario(escenario: f.escenario, mesInicio: d.base.mesInicio, deudas: d.base.deudas ?? []) { resultado in
+                    Task {
+                        switch resultado {
+                        case .guardado(let id, let nuevo):
+                            aviso = nuevo ? "Escenario guardado." : "Escenario actualizado."
+                            await cargar(d.ver.contains(id) ? d.ver : Array((d.ver + [id]).suffix(maxComparar)))
+                        case .eliminado(let id):
+                            aviso = "Escenario eliminado."
+                            await cargar(d.ver.filter { $0 != id })
+                        }
+                    }
+                }
+            }
+        }
+        .alert(aviso ?? "", isPresented: Binding(get: { aviso != nil }, set: { if !$0 { aviso = nil } })) { Button("OK") {} }
         .task { if datos == nil { await cargar(nil) } }
         .refreshable { await cargar(datos?.ver) }
     }
@@ -98,9 +129,9 @@ struct ProyeccionesView: View {
                 }
                 Seccion("Comparar con «Si sigo igual»") {
                     if d.escenarios.isEmpty {
-                        Text("Aún no tienes escenarios. Créalos en la web, en Proyecciones.").font(.subheadline).foregroundStyle(.secondary)
+                        Text("Aún no tienes escenarios: arma uno con «Nuevo escenario» (un préstamo, vender algo, un ingreso extra…).").font(.subheadline).foregroundStyle(.secondary)
                     } else {
-                        Text("Elige hasta \(maxComparar). Los escenarios se crean y editan en la web.").font(.caption).foregroundStyle(.secondary)
+                        Text("Elige hasta \(maxComparar). Con «Editar…» cambias o borras uno.").font(.caption).foregroundStyle(.secondary)
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack {
                                 ForEach(d.escenarios) { e in
@@ -109,10 +140,18 @@ struct ProyeccionesView: View {
                                         Label(e.nombre, systemImage: elegido ? "checkmark" : "plus").font(.subheadline)
                                     }
                                     .buttonStyle(.bordered).tint(elegido ? .accentColor : .secondary)
+                                    .contextMenu { Button("Editar", systemImage: "pencil") { formulario = EscenarioEditando(escenario: e) } }
                                 }
                             }
                         }
                     }
+                    HStack {
+                        Button("Nuevo escenario", systemImage: "plus") { formulario = EscenarioEditando(escenario: nil) }
+                        Spacer()
+                        if !d.escenarios.isEmpty {
+                            Menu("Editar…") { ForEach(d.escenarios) { e in Button(e.nombre) { formulario = EscenarioEditando(escenario: e) } } }
+                        }
+                    }.font(.subheadline)
                 }
                 ForEach(Array(d.comparacion.enumerated()), id: \.offset) { i, e in tarjeta(e, color: colorSerie(i)) }
                 grafica(d.comparacion)
