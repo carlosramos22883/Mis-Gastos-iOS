@@ -23,6 +23,7 @@ final class InicioModelo {
 /// Inicio: disponible real, avisos, próximos pagos, tarjetas, cuentas, deudas y gastos del ciclo.
 struct InicioView: View {
     @State private var modelo = InicioModelo()
+    @State private var editarTope = false
     private let comunes = Comunes.shared
 
     var body: some View {
@@ -34,6 +35,7 @@ struct InicioView: View {
         .background(Semantica.fondo)
         .navigationTitle("Inicio")
         .task { await modelo.cargar() }
+        .sheet(isPresented: $editarTope) { FormularioTope(actual: modelo.datos?.tope?.tope) { Task { await modelo.cargar() } } }
     }
 
     private func contenido(_ d: Dashboard) -> some View {
@@ -56,7 +58,8 @@ struct InicioView: View {
                 .padding(20).frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.accentColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 16))
 
-                if d.tope != nil || !(d.presupuestos ?? []).isEmpty { GastoDelCiclo(d: d) }
+                if d.tope != nil || !(d.presupuestos ?? []).isEmpty { GastoDelCiclo(d: d) { editarTope = true } }
+                else { Button("Ponerle un tope al gasto del ciclo") { editarTope = true }.frame(maxWidth: .infinity, alignment: .leading) }
                 if let pc = d.prestamosCiclo, !pc.lista.isEmpty { PrestamosDelCiclo(pc: pc) }
                 // Solo si en el ciclo se sacó algo de una tarjeta (avance o pago de otra tarjeta)
                 if let av = d.avancesCiclo, (av.total ?? 0) > 0 { AvancesEntreTarjetas(av: av) }
@@ -196,6 +199,7 @@ struct InicioView: View {
 /// Termómetro del ciclo: el tope de gasto y cada presupuesto (súper, gasolina…). Ámbar al 80 %, rojo al pasarse.
 private struct GastoDelCiclo: View {
     let d: Dashboard
+    let onEditarTope: () -> Void
 
     private func color(_ usado: Double, _ monto: Double) -> Color { usado > monto ? .red : usado >= monto * 0.8 ? Semantica.aviso : Semantica.ingreso }
 
@@ -209,7 +213,7 @@ private struct GastoDelCiclo: View {
     }
 
     var body: some View {
-        Seccion("Gasto del ciclo") {
+        Seccion("Gasto del ciclo", accion: { Button(d.tope != nil ? "Cambiar tope" : "Ponerle un tope", action: onEditarTope).font(.subheadline) }) {
             if let t = d.tope {
                 HStack {
                     Text("Llevas \(Formato.dinero(t.gastado))" + ((t.comprometido ?? 0) > 0 ? " + \(Formato.dinero(t.comprometido ?? 0)) por pagar" : "") + " de \(Formato.dinero(t.tope))").font(.subheadline)
@@ -393,5 +397,46 @@ private struct AvancesEntreTarjetas: View {
                 }
             }
         }
+    }
+}
+
+/// Tope de gasto del ciclo (sin las cuotas de préstamos). Vacío o 0 = sin tope.
+private struct FormularioTope: View {
+    let actual: Double?
+    let alGuardar: () -> Void
+    @Environment(\.dismiss) private var cerrar
+    @State private var monto = ""
+    @State private var errores: [String: String] = [:]
+    @State private var error: String?
+    @State private var guardando = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    CampoMonto(etiqueta: "Tope del ciclo", valor: $monto, error: errores["tope_gasto_ciclo"])
+                } footer: { Text("Máximo de gasto por ciclo (sin las cuotas de préstamos). Vacío o 0 = sin tope.") }
+                if let error, errores.isEmpty { Text(error).foregroundStyle(.red) }
+            }
+            .navigationTitle("Tope del ciclo")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { cerrar() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Guardar") { Task { await guardar() } }.disabled(guardando) }
+            }
+            .onAppear { if let actual { monto = String(format: "%.2f", actual) } }
+        }
+        .presentationDetents([.medium])
+    }
+
+    private func guardar() async {
+        struct Cuerpo: Encodable { let topeGastoCiclo: String }
+        guardando = true
+        defer { guardando = false }
+        let t = monto.trimmingCharacters(in: .whitespaces)
+        do {
+            try await API.shared.enviar("PATCH", "/hogar/tope", Cuerpo(topeGastoCiclo: t))
+            alGuardar(); cerrar()
+        } catch let f as FallaAPI { errores = f.campos; error = f.mensaje } catch { self.error = error.localizedDescription }
     }
 }

@@ -25,6 +25,7 @@ enum Ruta: Hashable {
     case listaCompra(Int)
     case comprasCuotas
     case compraCuotas(Int)
+    case hogar
 }
 
 extension View {
@@ -55,6 +56,7 @@ extension View {
             case .listaCompra(let id): ListaCompraView(id: id)
             case .comprasCuotas: ComprasCuotasView()
             case .compraCuotas(let id): CompraCuotasView(id: id)
+            case .hogar: HogarView()
             }
         }
         .destinosDespensa()
@@ -96,6 +98,7 @@ struct MasView: View {
             }
             if let h = comunes.hogar {
                 Section(h.nombre) {
+                    NavigationLink(value: Ruta.hogar) { Label(h.esAdministrador ? "Administrar el hogar" : "Ver el hogar", systemImage: "house") }
                     FilaValor(etiqueta: "Cierre de ciclo", valor: "Día \(h.fechaCorteDia)")
                     ForEach(h.miembros) { m in
                         HStack(spacing: 10) {

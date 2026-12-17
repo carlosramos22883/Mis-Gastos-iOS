@@ -116,6 +116,8 @@ struct ContactoDetalleView: View {
     @State private var foto: PhotosPickerItem?
     @State private var subiendo = false
     @State private var aviso: String?
+    @State private var borrarContacto = false
+    @Environment(\.dismiss) private var volver
     private let comunes = Comunes.shared
 
     var body: some View {
@@ -132,7 +134,14 @@ struct ContactoDetalleView: View {
         .navigationTitle(c?.nombreCompleto ?? "Contacto")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if c != nil { ToolbarItem(placement: .primaryAction) { Button("Editar") { editar = true } } }
+            if c != nil {
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        Button("Editar") { editar = true }
+                        Button("Eliminar contacto", role: .destructive) { borrarContacto = true }
+                    } label: { Image(systemName: "ellipsis.circle") }.accessibilityLabel("Opciones del contacto")
+                }
+            }
         }
         .task {
             await cargar()
@@ -148,6 +157,9 @@ struct ContactoDetalleView: View {
                 FormularioDeuda(contacto: c, pago: pago) { nuevo in self.c = nuevo; aviso = pago ? "Pago registrado." : "Deuda registrada." }
             }
         }
+        .confirmationDialog("¿Eliminar este contacto?", isPresented: $borrarContacto, titleVisibility: .visible) {
+            Button("Eliminar", role: .destructive) { Task { await eliminarContacto() } }
+        } message: { Text("Solo se puede si no tiene deudas, préstamos, compromisos ni movimientos; si los tiene, desactívalo desde Editar.") }
         .confirmationDialog("¿Eliminar esta deuda?", isPresented: Binding(get: { borrarDeuda != nil }, set: { if !$0 { borrarDeuda = nil } }), titleVisibility: .visible, presenting: borrarDeuda) { d in
             Button("Eliminar", role: .destructive) { Task { await eliminar("/deudas/\(d.id)", "Deuda eliminada.") } }
         } message: { d in Text("\(d.descripcion) · \(Formato.dinero(d.monto)). Si salió dinero, se revierte ese gasto.") }
@@ -237,6 +249,12 @@ struct ContactoDetalleView: View {
         if cajas.isEmpty {
             cajas = Dictionary(await cargarCajas(conTarjetas: true).map { ($0.valor, $0.nombre) }, uniquingKeysWith: { a, _ in a })
         }
+    }
+
+    /// Solo un contacto sin historial; si lo tiene, el servidor pide desactivarlo (se avisa).
+    private func eliminarContacto() async {
+        do { try await API.shared.borrar("/contactos/\(id)"); volver() }
+        catch let f as FallaAPI { aviso = f.campos.values.first ?? f.mensaje } catch { aviso = error.localizedDescription }
     }
 
     private func eliminar(_ ruta: String, _ texto: String) async {

@@ -130,7 +130,14 @@ nonisolated struct MovimientoEfectivoBody: Encodable {
 
 /// editable = false: de sistema (ej. "Saldo inicial", "Pago de tarjeta")
 nonisolated struct Categoria: Decodable, Identifiable, Hashable { let id: Int; let nombre: String; let tipo: String; let color: String?; let activo: Bool; let editable: Bool? }
-nonisolated struct Hogar: Decodable { let id: Int; let nombre: String; let esAdministrador: Bool; let fechaCorteDia: Int; let miembros: [Miembro] }
+nonisolated struct Hogar: Decodable {
+    let id: Int; let nombre: String; let esAdministrador: Bool; let fechaCorteDia: Int; let miembros: [Miembro]
+    /// Las que envió el hogar y siguen pendientes; y las que recibió el usuario para unirse a otro.
+    var invitacionesEnviadas: [InvitacionEnviada]? = nil
+    var invitacionesRecibidas: [InvitacionRecibida]? = nil
+}
+nonisolated struct InvitacionEnviada: Decodable, Identifiable { let id: Int; let email: String; let fecha: String }
+nonisolated struct InvitacionRecibida: Decodable, Identifiable { let id: Int; let hogar: String; let invitadoPor: String?; let fecha: String }
 nonisolated struct Miembro: Decodable, Identifiable, Hashable { let id: Int; let nombre: String; let email: String; let avatar: String?; let esAdministrador: Bool }
 /// En la lista vienen los datos básicos y lo que debe; en el detalle, además sus deudas con pagos.
 nonisolated struct Contacto: Decodable, Identifiable, Hashable {
