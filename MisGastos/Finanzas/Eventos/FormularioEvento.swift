@@ -13,7 +13,8 @@ struct FormularioEvento: View {
     private static let anchoResumen: CGFloat = 88
     private static let altoFila: CGFloat = 40
 
-    struct FilaPersona: Identifiable { let id: Int; var quien: String; var nuevo = ""; var festejado = false }
+    /// promocion: lo que se le descuenta (solo si la promoción es "a cada persona").
+    struct FilaPersona: Identifiable { let id: Int; var quien: String; var nuevo = ""; var festejado = false; var promocion = "" }
     struct FilaProducto: Identifiable {
         /// compartido: el precio es el del producto completo y cant son las porciones de cada uno.
         let id: Int; var descripcion = ""; var precio = ""; var compartido = false; var cant: [Int: String] = [:]
@@ -29,6 +30,9 @@ struct FormularioEvento: View {
     @State private var productos: [FilaProducto] = []
     @State private var propinaTipo = "porcentaje"
     @State private var propinaValor = "10"
+    @State private var cargosValor = ""
+    @State private var promocionTipo = "ninguna"
+    @State private var promocionValor = ""
     @State private var origen = "efectivo"
     @State private var categoriaId: Int?
     @State private var opciones: OpcionesEvento?
@@ -58,9 +62,10 @@ struct FormularioEvento: View {
     private func todosComieron() -> [Int: String] { Dictionary(uniqueKeysWithValues: personas.map { ($0.id, "1") }) }
 
     private var reparto: CalculoEvento.Reparto {
-        CalculoEvento.calcular(personas.map { .init(uid: $0.id, festejado: $0.festejado) },
+        CalculoEvento.calcular(personas.map { .init(uid: $0.id, festejado: $0.festejado, promocion: Int(((Double($0.promocion) ?? 0) * 100).rounded())) },
                                productos.map { producto($0) },
-                               propinaTipo: propinaTipo, propinaValor: propinaValor)
+                               propinaTipo: propinaTipo, propinaValor: propinaValor,
+                               cargos: cargosValor, promocionTipo: promocionTipo, promocionValor: promocionValor)
     }
 
     private func nombre(_ p: FilaPersona) -> String {
@@ -143,6 +148,31 @@ struct FormularioEvento: View {
                 }
 
                 Section {
+                    CampoMonto(etiqueta: "Cargos", valor: $cargosValor)
+                    ErrorCampo(texto: errores["cargos_valor"])
+                } header: { Text("Cargos (envío y servicio)") } footer: { Text("Ej. costo de envío y tasa de servicio de Uber Eats: se dividen en partes iguales entre todos.") }
+
+                Section {
+                    Picker("Promoción", selection: $promocionTipo) {
+                        Text("Sin promoción").tag("ninguna"); Text("Repartida entre todos").tag("todos"); Text("Solo a algunas personas").tag("personas")
+                    }
+                    if promocionTipo == "todos" {
+                        CampoMonto(etiqueta: "Monto de la promoción", valor: $promocionValor)
+                    } else if promocionTipo == "personas" {
+                        ForEach($personas) { $p in
+                            HStack { Text(nombre(p)).font(.callout); Spacer(); CampoMonto(etiqueta: "0.00", valor: $p.promocion).frame(width: 110) }
+                        }
+                    }
+                    ErrorCampo(texto: errores["promocion_valor"] ?? errores.first { $0.key.hasSuffix(".promocion") }?.value)
+                } header: { Text("Promoción") } footer: {
+                    if promocionTipo == "todos" {
+                        let r = reparto
+                        Text("Se reparte según lo que consumió cada uno: a todos se les descuenta el mismo porcentaje" +
+                             (r.subtotal > 0 && r.promocion > 0 ? String(format: " (%.2f %%)", Double(r.promocion) * 100 / Double(r.subtotal)) : "") + " de lo suyo.")
+                    } else if promocionTipo == "personas" { Text("Escribe cuánto se le descuenta a cada persona.") }
+                }
+
+                Section {
                     if let fotoNueva, let imagen = UIImage(data: fotoNueva) {
                         Image(uiImage: imagen).resizable().scaledToFit().frame(maxHeight: 260)
                     } else if let url = evento?.fotoUrl, !quitarFoto {
@@ -170,6 +200,8 @@ struct FormularioEvento: View {
                 Section {
                     FilaValor(etiqueta: "Consumo", valor: dinero(reparto.subtotal))
                     FilaValor(etiqueta: "Propina", valor: dinero(reparto.propina))
+                    if reparto.cargos > 0 { FilaValor(etiqueta: "Cargos", valor: dinero(reparto.cargos)) }
+                    if reparto.promocion > 0 { FilaValor(etiqueta: "Promoción", valor: "−" + dinero(reparto.promocion)) }
                     FilaValor(etiqueta: "Total", valor: dinero(reparto.total), negrita: true)
                 }
                 if let error, errores.isEmpty { Text(error).foregroundStyle(.red) }
@@ -241,8 +273,10 @@ struct FormularioEvento: View {
                     resumen("Total", personas.map { r.por[$0.id]?.consumo }, r.subtotal)
                     if hayPropina {
                         resumen("Propina", personas.map { r.por[$0.id]?.propina }, r.propina)
-                        resumen("Con propina", personas.map { r.por[$0.id].map { $0.consumo + $0.propina } }, r.total)
+                        resumen("Con propina", personas.map { r.por[$0.id].map { $0.consumo + $0.propina } }, r.subtotal + r.propina)
                     }
+                    if r.cargos > 0 { resumen("Cargos", personas.map { r.por[$0.id]?.cargos }, r.cargos) }
+                    if promocionTipo != "ninguna" { resumen("Promoción", personas.map { r.por[$0.id].map { -$0.promocion } }, -r.promocion) }
                     if hayFestejo { resumen("Cumpleañero", personas.map { $0.festejado ? nil : r.por[$0.id]?.festejo }, r.festejo) }
                     resumen("A pagar", personas.map { $0.festejado ? nil : r.por[$0.id]?.total }, r.total, negrita: true)
                 }
@@ -267,7 +301,9 @@ struct FormularioEvento: View {
         origen = opciones?.origenes.first?.valor ?? "efectivo"
         if let e = evento {
             nombre = e.nombre; fecha = Formato.fechaLocal(e.fecha); lugar = e.lugar ?? ""
-            personas = e.participantes.map { FilaPersona(id: $0.id, quien: $0.quien, festejado: $0.esFestejado) }
+            let porPersona = e.promocionTipo == "personas"
+            personas = e.participantes.map { FilaPersona(id: $0.id, quien: $0.quien, festejado: $0.esFestejado,
+                                                         promocion: porPersona && (Double($0.promocion ?? "") ?? 0) > 0 ? $0.promocion ?? "" : "") }
             pagador = e.pagador?.id
             let ids = e.participantes.map(\.id)
             productos = e.consumos.map { c in
@@ -275,6 +311,8 @@ struct FormularioEvento: View {
                              cant: Dictionary(uniqueKeysWithValues: zip(ids, c.cantidades).filter { $0.1 > 0 }.map { ($0.0, String($0.1)) }))
             }
             propinaTipo = e.propinaTipo; propinaValor = e.propinaTipo == "ninguna" ? "" : e.propinaValor
+            cargosValor = (Double(e.cargosValor ?? "") ?? 0) > 0 ? e.cargosValor ?? "" : ""
+            promocionTipo = e.promocionTipo ?? "ninguna"; promocionValor = promocionTipo == "todos" ? e.promocionValor ?? "" : ""
             origen = e.origenValor ?? origen; categoriaId = e.categoriaPersonalId
         } else {
             personas = [FilaPersona(id: 1, quien: comunes.usuario.map { "miembro:\($0.id)" } ?? "")]
@@ -299,6 +337,9 @@ struct FormularioEvento: View {
         } else if let vacio = productos.first(where: { p in personas.allSatisfy { p.cantidad($0.id) == 0 } }) {
             e["consumos"] = vacio.compartido ? "Nadie comió de «\(vacio.descripcion)»: marca a quienes lo compartieron o quítalo." : "Nadie pidió «\(vacio.descripcion)»: anota cuántos pidió cada uno o quítalo."
         }
+        if !cargosValor.isEmpty && !Formato.montoValido(cargosValor) { e["cargos_valor"] = "Revisa los cargos." }
+        if promocionTipo == "todos" && !Formato.montoValido(promocionValor) { e["promocion_valor"] = "Escribe el monto de la promoción." }
+        if reparto.promocion > reparto.subtotal + reparto.propina + reparto.cargos { e["promocion_valor"] = "La promoción no puede ser mayor que la cuenta." }
         if pagaElHogar && origen != "ninguno" && categoriaId == nil { e["categoria_personal_id"] = "Elige la categoría del gasto." }
         errores = e
         guard e.isEmpty else { return }
@@ -307,7 +348,8 @@ struct FormularioEvento: View {
         let cuerpo = EventoCuerpo(
             nombre: nombre.trimmingCharacters(in: .whitespaces), fecha: Formato.textoLocal(fecha), lugar: lugar.isEmpty ? nil : lugar,
             propinaTipo: propinaTipo, propinaValor: hayPropina ? propinaValor : nil,
-            participantes: personas.map { ParticipanteEventoCuerpo(quien: quien($0), esFestejado: $0.festejado) },
+            cargosValor: cargosValor.isEmpty ? "0" : cargosValor, promocionTipo: promocionTipo, promocionValor: promocionTipo == "todos" ? promocionValor : nil,
+            participantes: personas.map { ParticipanteEventoCuerpo(quien: quien($0), esFestejado: $0.festejado, promocion: promocionTipo == "personas" ? ($0.promocion.isEmpty ? "0" : $0.promocion) : nil) },
             pagador: posicion.firstIndex(of: pagador ?? -1) ?? 0,
             consumos: productos.map { c in ConsumoEventoCuerpo(descripcion: c.descripcion.trimmingCharacters(in: .whitespaces), precio: c.precio, compartido: c.compartido, cantidades: posicion.map { c.cantidad($0) }) },
             origen: pagaElHogar ? origen : nil, categoriaPersonalId: pagaElHogar && origen != "ninguno" ? categoriaId : nil,

@@ -93,7 +93,10 @@ struct EventoDetalleView: View {
                         FilaValor(etiqueta: "Pagó la cuenta", valor: e.pagador?.nombre ?? "")
                         FilaValor(etiqueta: "Consumo", valor: Formato.dinero(e.subtotal))
                         FilaValor(etiqueta: "Propina", valor: Formato.dinero(e.propina))
+                        if num(e.cargos) > 0 { FilaValor(etiqueta: "Cargos (envío y servicio)", valor: Formato.dinero(e.cargos)) }
+                        if num(e.promocion) > 0 { FilaValor(etiqueta: "Promoción", valor: "−" + Formato.dinero(e.promocion), color: Semantica.ingreso) }
                         FilaValor(etiqueta: "Total", valor: Formato.dinero(e.total), negrita: true)
+                        ForEach(e.explicacion ?? [], id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }
                         if e.pagoElHogar {
                             FilaValor(etiqueta: "Te falta cobrar", valor: Formato.dinero(e.porCobrar), color: num(e.porCobrar) > 0 ? Semantica.egreso : Semantica.ingreso, negrita: true)
                         }
@@ -211,6 +214,8 @@ private struct TarjetaParticipante: View {
                     FilaValor(etiqueta: d.compartido ? "\(d.descripcion) (compartido)" : "\(d.cantidad > 1 ? "\(d.cantidad)× " : "")\(d.descripcion)", valor: Formato.dinero(d.monto))
                 }
                 if num(p.propina) > 0 { FilaValor(etiqueta: "Propina", valor: Formato.dinero(p.propina)) }
+                if num(p.cargos) > 0 { FilaValor(etiqueta: "Cargos", valor: Formato.dinero(p.cargos)) }
+                if num(p.promocion) > 0 { FilaValor(etiqueta: "Promoción", valor: "−" + Formato.dinero(p.promocion), color: Semantica.ingreso) }
                 if num(p.festejo) > 0 { FilaValor(etiqueta: "Lo del cumpleañero", valor: Formato.dinero(p.festejo)) }
                 ForEach(p.cobros) { c in FilaValor(etiqueta: "Cobro del \(Formato.fechaCorta(c.fecha))", valor: Formato.dinero(c.monto), color: Semantica.ingreso) }
                 if let f = p.fechaPago { Text("Pagó el \(Formato.fechaCorta(f))").font(.caption).foregroundStyle(Semantica.ingreso) }

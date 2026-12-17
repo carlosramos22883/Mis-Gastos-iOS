@@ -212,6 +212,14 @@ struct CompromisoDetalleView: View {
                 if let q = comunes.quien(c.userId) { FilaValor(etiqueta: "Registrado por", valor: q) }
                 if let com = c.comentario, !com.isEmpty { Text(com).font(.footnote).foregroundStyle(.secondary) }
             } }
+            // La parte del hogar en un evento que pagó otra persona: se mantiene desde el evento
+            if let ev = c.eventoId {
+                Section {
+                    NavigationLink(value: Ruta.evento(ev)) { Text("Ver el evento") }
+                } footer: {
+                    Text("Es la parte de tu hogar en un evento que pagó \(c.contacto?.nombre ?? "otra persona"). Se actualiza al marcar en el evento quién ya le pagó; al pagarlo aquí, cada miembro queda pagado en el evento.")
+                }
+            }
             if let abonos = c.abonos, !abonos.isEmpty {
                 Section("Pagos en efectivo") {
                     ForEach(abonos) { a in FilaValor(etiqueta: "\(Formato.fechaCorta(a.fecha)) · \(a.descripcion)", valor: Formato.dinero(a.monto)) }
@@ -220,9 +228,9 @@ struct CompromisoDetalleView: View {
             if c.estado == "pendiente" {
                 Section {
                     if c.esPresupuesto != true { Button("Pagar") { pagando = true }.frame(maxWidth: .infinity).buttonStyle(.borderedProminent) }
-                    if c.tarjeta == nil { Button("Editar este pago") { editando = .pago(c) } }
+                    if c.tarjeta == nil && c.eventoId == nil { Button("Editar este pago") { editando = .pago(c) } }
                     if let r = c.recurrente, r.activo { Button("Editar la serie (\(r.descripcionFrecuencia ?? r.frecuencia))") { editando = .serie(c) } }
-                    Button("Cancelar este pago") { cancelarSerie = false }
+                    if c.eventoId == nil { Button("Cancelar este pago") { cancelarSerie = false } }
                     if c.recurrente?.activo == true { Button("Cancelar la serie", role: .destructive) { cancelarSerie = true } }
                 }
             }

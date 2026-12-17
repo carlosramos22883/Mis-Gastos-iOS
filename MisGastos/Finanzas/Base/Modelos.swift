@@ -166,6 +166,8 @@ nonisolated struct Compromiso: Decodable, Identifiable, Hashable {
     let userId: Int?
     let contacto: ContactoMini?
     let descripcion: String
+    /// Parte del hogar en un evento que pagó otra persona: no se edita ni se cancela; pagarlo (el total) marca a cada miembro en el evento.
+    let eventoId: Int?
     let comentario: String?
     let monto: String
     let saldoPendiente: String
