@@ -148,6 +148,7 @@ struct TarjetaDetalleView: View {
     @State private var cargo: CargoFijo?
     @State private var nuevoCargo = false
     @State private var intereses: EstadoCuenta?
+    @State private var meLoDebe: MeLoDebe?
     @State private var aviso: String?
     @Environment(\.dismiss) private var salir
     private let comunes = Comunes.shared
@@ -192,6 +193,7 @@ struct TarjetaDetalleView: View {
         .sheet(isPresented: $nuevo) {
             FormularioMovTarjeta(tarjetaId: id, movimiento: nil, titularId: d?.tarjeta.userId, desde: d?.periodoAbierto.desde) { aviso = $0; Task { await cargar() } }
         }
+        .sheet(item: $meLoDebe) { FormularioMeLoDebe(datos: $0) { mensaje in aviso = mensaje; Task { await cargar() } } }
         .sheet(item: $editando) { m in
             FormularioMovTarjeta(tarjetaId: id, movimiento: m, titularId: nil, desde: d?.periodoAbierto.desde) { aviso = $0; Task { await cargar() } }
         }
@@ -260,7 +262,14 @@ struct TarjetaDetalleView: View {
                 Text("Nada desde el \(Formato.fechaCorta(d.periodoAbierto.desde)).").font(.subheadline).foregroundStyle(.secondary)
             }
             ForEach(d.movimientos) { m in
-                Button { abrir(m) } label: { filaMovimiento(m) }.buttonStyle(.plain)
+                HStack {
+                    Button { abrir(m) } label: { filaMovimiento(m) }.buttonStyle(.plain)
+                    if m.vinculable == true {
+                        Button { meLoDebe = MeLoDebe(clase: "tarjeta", movimiento: m.id, fecha: m.fecha, descripcion: m.descripcion, monto: m.monto, contactoId: m.contacto?.id) } label: {
+                            Image(systemName: "person.crop.circle.badge.clock")
+                        }.buttonStyle(.borderless).accessibilityLabel("Me lo debe (alguien te debe este gasto)")
+                    }
+                }
                 if m.id != d.movimientos.last?.id { Divider() }
             }
         }
@@ -390,6 +399,8 @@ struct FormularioMovTarjeta: View {
     @State private var categoriaId: Int?
     @State private var userId: Int?
     @State private var contactoId: Int?
+    /// «Me lo debe»: la compra la hizo el contacto (solo al registrarla).
+    @State private var meLoDebe = false
     @State private var comentario = ""
     @State private var errores: [String: String] = [:]
     @State private var error: String?
@@ -437,6 +448,12 @@ struct FormularioMovTarjeta: View {
                         Text("Nadie").tag(nil as Int?)
                         ForEach(comunes.contactos.filter { $0.activo || $0.id == contactoId }) { Text($0.nombreCompleto).tag($0.id as Int?) }
                     }
+                    if movimiento == nil && tipo == "compra" && contactoId != nil {
+                        Toggle(isOn: $meLoDebe) {
+                            Text("Me lo debe")
+                            Text("La compra la hizo esta persona (le prestaste la tarjeta): queda como deuda suya y no cuenta como gasto tuyo.")
+                        }
+                    }
                     TextField("Comentario (opcional)", text: $comentario)
                 }
                 if let error, errores.isEmpty { Text(error).foregroundStyle(.red) }
@@ -477,7 +494,8 @@ struct FormularioMovTarjeta: View {
         let cuerpo = MovimientoTarjetaBody(tipo: tipo, descripcion: descripcion.trimmingCharacters(in: .whitespaces), monto: monto, fecha: Formato.textoLocal(fecha),
                                            cuotas: tipo == "compra" ? nCuotas : nil, categoriaPersonalId: tipo == "credito" ? nil : categoriaId,
                                            comentario: nota.isEmpty ? nil : nota, userId: userId, contactoId: contactoId.map(String.init),
-                                           presupuesto: decision?.modo ?? "revisar", traspasos: decision?.traspasos)
+                                           presupuesto: decision?.modo ?? "revisar", traspasos: decision?.traspasos,
+                                           meLoDebe: movimiento == nil && tipo == "compra" && contactoId != nil && meLoDebe ? true : nil)
         do {
             if let m = movimiento {
                 try await API.shared.enviar("PUT", "/tarjetas/\(tarjetaId)/movimientos/\(m.id)", cuerpo)

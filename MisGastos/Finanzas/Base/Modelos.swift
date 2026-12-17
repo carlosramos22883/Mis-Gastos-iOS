@@ -100,6 +100,8 @@ nonisolated struct MovimientoEfectivo: Decodable, Identifiable, Hashable {
     let compromisoId: Int?
     let esSaldoArrastrado: Bool
     let editable: Bool
+    /// «Me lo debe»: un gasto propio que se puede ligar a una deuda de un contacto.
+    var vinculable: Bool? = nil
 }
 
 nonisolated struct PaginaEfectivo: Decodable {

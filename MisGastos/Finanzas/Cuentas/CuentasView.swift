@@ -117,6 +117,7 @@ struct CuentaDetalleView: View {
     @State private var transferir = false
     @State private var editarCuenta = false
     @State private var transferencia: TransferenciaMini?
+    @State private var meLoDebe: MeLoDebe?
     @State private var aviso: String?
     @Environment(\.dismiss) private var salir
     private let comunes = Comunes.shared
@@ -133,9 +134,15 @@ struct CuentaDetalleView: View {
                 ForEach(Dictionary(grouping: modelo.movimientos, by: \.fecha).sorted { $0.key > $1.key }, id: \.key) { fecha, lista in
                     Section(Formato.fechaLarga(fecha)) {
                         ForEach(lista) { m in
-                            Button { abrir(m) } label: { fila(m) }
-                                .buttonStyle(.plain)
-                                .onAppear { if m == modelo.movimientos.last { Task { await modelo.cargarMas() } } }
+                            HStack {
+                                Button { abrir(m) } label: { fila(m) }.buttonStyle(.plain)
+                                if m.vinculable == true {
+                                    Button { meLoDebe = MeLoDebe(clase: "cuenta", movimiento: m.id, fecha: m.fecha, descripcion: m.descripcion, monto: m.monto, contactoId: m.contacto?.id) } label: {
+                                        Image(systemName: "person.crop.circle.badge.clock")
+                                    }.buttonStyle(.borderless).accessibilityLabel("Me lo debe (alguien te debe este gasto)")
+                                }
+                            }
+                            .onAppear { if m == modelo.movimientos.last { Task { await modelo.cargarMas() } } }
                         }
                     }
                 }
@@ -165,6 +172,7 @@ struct CuentaDetalleView: View {
         .sheet(isPresented: $nuevo) {
             FormularioEfectivo(movimiento: nil, inicioCiclo: modelo.ciclo?.inicio, base: "/cuentas/\(modelo.id)/movimientos") { aviso = $0; Task { await modelo.cargar() } }
         }
+        .sheet(item: $meLoDebe) { FormularioMeLoDebe(datos: $0) { mensaje in aviso = mensaje; Task { await modelo.cargar() } } }
         .sheet(item: $editando) { m in
             FormularioEfectivo(movimiento: m, inicioCiclo: modelo.ciclo?.inicio, base: "/cuentas/\(modelo.id)/movimientos") { aviso = $0; Task { await modelo.cargar() } }
         }

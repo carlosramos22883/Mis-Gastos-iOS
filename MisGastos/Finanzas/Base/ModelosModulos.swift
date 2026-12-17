@@ -50,6 +50,8 @@ nonisolated struct MovimientoCuenta: Decodable, Identifiable, Hashable, Movimien
     /// Módulo donde se modifica (deudas, préstamos…), si no es aquí.
     let gestionadoEn: String?
     let editable: Bool
+    /// «Me lo debe»: un gasto propio que se puede ligar a una deuda de un contacto.
+    var vinculable: Bool? = nil
 }
 
 nonisolated struct ResumenCuenta: Decodable { let saldoInicial: String; let ingresos: String; let egresos: String; let saldoFinal: String }
@@ -136,6 +138,8 @@ nonisolated struct MovimientoTarjeta: Decodable, Identifiable, Hashable {
     let transferenciaId: Int?
     let gestionadoEn: String?
     let editable: Bool
+    /// «Me lo debe»: un gasto propio que se puede ligar a una deuda de un contacto.
+    var vinculable: Bool? = nil
 }
 
 /// cuotaPlan: la cuota contada en el plan del banco (ej. 21 de 36 en una compra registrada a medio plan).
@@ -249,6 +253,8 @@ nonisolated struct MovimientoTarjetaBody: Encodable {
     let contactoId: String?
     var presupuesto: String? = nil
     var traspasos: [TraspasoBody]? = nil
+    /// Solo al registrar una compra: la hizo el contacto y queda como deuda suya («Me lo debe»).
+    var meLoDebe: Bool? = nil
 }
 
 nonisolated struct TarjetaBody: Encodable {

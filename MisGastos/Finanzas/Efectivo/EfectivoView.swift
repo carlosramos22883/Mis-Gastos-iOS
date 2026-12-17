@@ -40,6 +40,7 @@ struct EfectivoView: View {
     @State private var editando: MovimientoEfectivo?
     @State private var nuevo = false
     @State private var aviso: String?
+    @State private var meLoDebe: MeLoDebe?
     private let comunes = Comunes.shared
 
     var body: some View {
@@ -58,9 +59,15 @@ struct EfectivoView: View {
             ForEach(Dictionary(grouping: modelo.movimientos, by: \.fecha).sorted { $0.key > $1.key }, id: \.key) { fecha, lista in
                 Section(Formato.fechaLarga(fecha)) {
                     ForEach(lista) { m in
-                        Button { abrir(m) } label: { fila(m) }
-                            .buttonStyle(.plain)
-                            .onAppear { if m == modelo.movimientos.last { Task { await modelo.cargarMas() } } }
+                        HStack {
+                            Button { abrir(m) } label: { fila(m) }.buttonStyle(.plain)
+                            if m.vinculable == true {
+                            Button { meLoDebe = MeLoDebe(clase: "efectivo", movimiento: m.id, fecha: m.fecha, descripcion: m.descripcion, monto: m.monto, contactoId: m.contacto?.id) } label: {
+                                Image(systemName: "person.crop.circle.badge.clock")
+                            }.buttonStyle(.borderless).accessibilityLabel("Me lo debe (alguien te debe este gasto)")
+                        }
+                        }
+                        .onAppear { if m == modelo.movimientos.last { Task { await modelo.cargarMas() } } }
                     }
                 }
             }
@@ -79,6 +86,7 @@ struct EfectivoView: View {
             #endif
         }
         .sheet(isPresented: $nuevo) { FormularioEfectivo(movimiento: nil, inicioCiclo: modelo.ciclo?.inicio) { mensaje in aviso = mensaje; Task { await modelo.cargar() } } }
+        .sheet(item: $meLoDebe) { FormularioMeLoDebe(datos: $0) { mensaje in aviso = mensaje; Task { await modelo.cargar() } } }
         .sheet(item: $editando) { m in FormularioEfectivo(movimiento: m, inicioCiclo: modelo.ciclo?.inicio) { mensaje in aviso = mensaje; Task { await modelo.cargar() } } }
         .alert(aviso ?? "", isPresented: Binding(get: { aviso != nil }, set: { if !$0 { aviso = nil } })) { Button("OK") {} }
     }
